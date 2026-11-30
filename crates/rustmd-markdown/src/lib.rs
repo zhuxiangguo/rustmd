@@ -30,18 +30,51 @@ fn preview_parser(source: &str, file_bytes: usize) -> Result<Parser<'_>, ParseLi
 }
 
 pub fn render_preview(source: &str) -> Result<String, ParseLimit> {
+    render(source, false)
+}
+
+pub fn render_editable_preview(source: &str) -> Result<String, ParseLimit> {
+    render(source, true)
+}
+
+fn render(source: &str, editable: bool) -> Result<String, ParseLimit> {
     use pulldown_cmark::{TagEnd, html};
+    use std::fmt::Write;
+
+    let mut last_byte = 0;
+    let mut position = 0;
 
     let mut exceeded_limit = false;
     let mut depth = 0;
-    let mut byte = 0;
-    let mut utf16 = 0;
     let events = preview_parser(source, source.len())?
         .into_offset_iter()
         .enumerate()
         .scan((), |_, (index, (event, range))| {
-            let starts_block = depth == 0 && matches!(event, Event::Start(_) | Event::Rule);
-            let single_event = depth == 0 && matches!(event, Event::Rule);
+            let opening = editable && depth == 0 && matches!(event, Event::Start(_));
+            let anchor = if opening {
+                position += source[last_byte..range.start].encode_utf16().count();
+                last_byte = range.start;
+                let text = source[range.clone()].trim_end_matches(['\r', '\n']);
+                let end = position + text.encode_utf16().count();
+                let mut wrapper = format!(
+                    r#"<div class="edit-block" data-start="{position}" data-end="{end}" data-source=""#
+                );
+                for ch in text.chars() {
+                    match ch {
+                        '&' => wrapper.push_str("&amp;"),
+                        '"' => wrapper.push_str("&quot;"),
+                        '<' => wrapper.push_str("&lt;"),
+                        '>' => wrapper.push_str("&gt;"),
+                        '\r' => wrapper.push_str("&#13;"),
+                        '\n' => wrapper.push_str("&#10;"),
+                        ch => { let _ = wrapper.write_char(ch); }
+                    }
+                }
+                wrapper.push_str(r#""><button class="block-edit" type="button" aria-label="编辑此块">编辑</button>"#);
+                Some(Event::Html(wrapper.into()))
+            } else {
+                None
+            };
             match &event {
                 Event::Start(_) => depth += 1,
                 Event::End(_) => depth -= 1,
@@ -51,14 +84,7 @@ pub fn render_preview(source: &str) -> Result<String, ParseLimit> {
                 exceeded_limit = true;
                 return None;
             }
-            let open = starts_block.then(|| {
-                utf16 += source[byte..range.start].encode_utf16().count();
-                byte = range.start;
-                Event::Html(
-                    format!(r#"<div class="source-block" data-source-offset="{utf16}">"#).into(),
-                )
-            });
-            let close = (single_event || (depth == 0 && matches!(event, Event::End(_))))
+            let end_block = (editable && depth == 0 && matches!(event, Event::End(_)))
                 .then(|| Event::Html("</div>".into()));
             let diagram = matches!(&event, Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
                 if info.split_whitespace().next().is_some_and(|name| name.eq_ignore_ascii_case("mermaid")));
@@ -79,7 +105,7 @@ pub fn render_preview(source: &str) -> Result<String, ParseLimit> {
                 Event::End(TagEnd::Link | TagEnd::Image) => Event::InlineHtml("</span>".into()),
                 other => other,
             };
-            Some([open, table_open, Some(event), table_close, close])
+            Some([anchor, table_open, Some(event), table_close, end_block])
         })
         .flatten()
         .flatten();
@@ -154,20 +180,6 @@ mod tests {
         assert!(html.contains(r#"class="language-mermaid""#));
         assert!(html.contains(r#"class="table-scroll""#));
         assert!(html.contains("A --&gt; B"));
-    }
-
-    #[test]
-    fn maps_top_level_blocks_to_utf16_offsets() {
-        let prefix = "# 重复\r\n\r\n🙂 **字**\r\n\r\n---\r\n\r\n";
-        let html = render_preview(&format!("{prefix}# 重复")).unwrap();
-        let last = prefix.encode_utf16().count();
-        assert!(html.contains(r#"data-source-offset="0">"#), "{html}");
-        assert!(
-            html.contains(&format!(r#"data-source-offset="{last}">"#)),
-            "{html}"
-        );
-        assert_eq!(html.matches("<h1>重复</h1>").count(), 2);
-        assert_eq!(html.matches("data-source-offset").count(), 4);
     }
 
     #[test]
