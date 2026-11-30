@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/rustmd-editor", "crates/rustmd-markdown", "crates/rustmd-macos"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"

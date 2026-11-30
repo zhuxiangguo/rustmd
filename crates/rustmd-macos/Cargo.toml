@@ -1,0 +1,11 @@
+[package]
+name = "rustmd-macos"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rustmd-editor = { path = "../rustmd-editor" }
+rustmd-markdown = { path = "../rustmd-markdown" }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1.2"
