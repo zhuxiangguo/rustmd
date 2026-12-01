@@ -19,6 +19,12 @@ cargo run -p rustmd-macos -- --smoke-test
 
 运行 `./scripts/build-macos-app.sh` 可构建带应用图标的 `target/macos/RustMD.app`。
 
+## 安装发布包
+
+运行 `./scripts/package-macos-release.sh` 会做 ad-hoc 签名并生成 `dist/RustMD-<版本>-macos-<架构>.dmg`、同名 `.zip` 和 `.sha256` 校验文件。仓库的 `dist/` 中存放了当前版本的可安装包。
+
+安装方式：双击 dmg，把 `RustMD.app` 拖进「应用程序」覆盖旧版本；或解压 zip 后移动应用。发布包未做公证，首次打开需在访达中右键「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/RustMD.app`。
+
 按 ⌘X 剪切，⌘W 关闭窗口，⌘Q 退出。关闭最后一个窗口时应用会退出。
 
 使用 ⌘F 打开源码查找栏，可切换到替换；⌘J 打开大纲并跳到所选标题。「文件 → 导出 HTML…」生成独立的静态 HTML，当前保留 Mermaid 源码和图片替代文本。
